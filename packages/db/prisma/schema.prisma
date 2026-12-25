@@ -1,0 +1,142 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  pending
+  paid
+  fulfilling
+  delivered
+  manual_review
+  refunded
+}
+
+enum DiscordDmStatus {
+  skipped
+  sent
+  failed_dm_closed
+}
+
+enum PayoutStatus {
+  pending
+  paid
+}
+
+enum AdminAlertType {
+  low_float
+  fulfillment_failed
+  webhook_error
+}
+
+model Creator {
+  id            String          @id @default(cuid())
+  slug          String          @unique
+  displayName   String          @map("display_name")
+  avatarUrl     String?         @map("avatar_url")
+  bannerUrl     String?         @map("banner_url")
+  bio           String?
+  accentColor   String          @default("#FF4655") @map("accent_color")
+  commissionBps Int             @default(200) @map("commission_bps")
+  upiOrBankRef  String          @map("upi_or_bank_ref")
+  email         String          @unique
+  discordUserId String?         @map("discord_user_id")
+  isActive      Boolean         @default(true) @map("is_active")
+  createdAt     DateTime        @default(now()) @map("created_at")
+
+  orders        Order[]
+  payouts       CreatorPayout[]
+
+  @@map("creators")
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  sku         String   @unique
+  supplierSku String   @map("supplier_sku")
+  title       String
+  vpAmount    Int      @map("vp_amount")
+  region      String   @default("IN")
+  retailPaise Int      @map("retail_paise")
+  costPaise   Int      @map("cost_paise")
+  inStock     Boolean  @default(true) @map("in_stock")
+  sortOrder   Int      @default(0) @map("sort_order")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  orders      Order[]
+
+  @@map("products")
+}
+
+model DiscordLink {
+  id             String   @id @default(cuid())
+  discordUserId  String   @unique @map("discord_user_id")
+  email          String
+  verified       Boolean  @default(false)
+  verifyCodeHash String?  @map("verify_code_hash")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([email])
+  @@map("discord_links")
+}
+
+model Order {
+  id               String          @id @default(cuid())
+  idempotencyKey   String          @unique @map("idempotency_key")
+  buyerEmail       String          @map("buyer_email")
+  buyerDiscordId   String?         @map("buyer_discord_id")
+  productId        String          @map("product_id")
+  creatorId        String?         @map("creator_id")
+  amountPaise      Int             @map("amount_paise")
+  pgOrderId        String          @unique @map("pg_order_id")
+  pgPaymentId      String?         @unique @map("pg_payment_id")
+  status           OrderStatus     @default(pending)
+  encryptedCode    String?         @map("encrypted_code")
+  supplierOrderRef String?         @map("supplier_order_ref")
+  creatorCutPaise  Int             @default(0) @map("creator_cut_paise")
+  viewTokenHash    String          @map("view_token_hash")
+  discordDmStatus  DiscordDmStatus @default(skipped) @map("discord_dm_status")
+  failureReason    String?         @map("failure_reason")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  deliveredAt      DateTime?       @map("delivered_at")
+
+  product          Product         @relation(fields: [productId], references: [id])
+  creator          Creator?        @relation(fields: [creatorId], references: [id])
+
+  @@index([buyerEmail])
+  @@index([buyerDiscordId])
+  @@index([creatorId])
+  @@index([status])
+  @@map("orders")
+}
+
+model CreatorPayout {
+  id          String       @id @default(cuid())
+  creatorId   String       @map("creator_id")
+  periodStart DateTime     @map("period_start")
+  periodEnd   DateTime     @map("period_end")
+  totalPaise  Int          @map("total_paise")
+  status      PayoutStatus @default(pending)
+  transferRef String?      @map("transfer_ref")
+  paidAt      DateTime?    @map("paid_at")
+
+  creator     Creator      @relation(fields: [creatorId], references: [id])
+
+  @@index([creatorId])
+  @@map("creator_payouts")
+}
+
+model AdminAlert {
+  id        String         @id @default(cuid())
+  type      AdminAlertType
+  message   String
+  resolved  Boolean        @default(false)
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  @@index([resolved, type])
+  @@map("admin_alerts")
+}
